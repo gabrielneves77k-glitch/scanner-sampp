@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Enclave Scanner</title>
+<style>
+:root{--bg:#040806;--pn:#0a1410;--bd:#16301f;--gr:#2dff8a;--gd:#1b9b55;--tx:#d8efe2;--mu:#7b9a89;--rd:#ff5a5a}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.5 "Segoe UI",system-ui,sans-serif}
+h1,h2,h3{margin:0}a{color:var(--gr)}
+.wrap{display:flex;min-height:100vh}
+aside{width:240px;background:var(--pn);border-right:1px solid var(--bd);padding:24px 16px;position:sticky;top:0;height:100vh;display:flex;flex-direction:column;gap:6px}
+.logo{font-weight:800;letter-spacing:.14em;font-size:18px;color:var(--gr);margin-bottom:20px}.logo small{display:block;color:var(--mu);font-size:11px;letter-spacing:.2em;font-weight:500}
+aside button{background:none;border:1px solid transparent;color:var(--tx);text-align:left;padding:10px 12px;border-radius:8px;cursor:pointer;font:inherit}
+aside button:hover,aside button.on{background:#0f2418;border-color:var(--bd);color:var(--gr)}
+.me{margin-top:auto;color:var(--mu);font-size:13px}
+main{flex:1;padding:32px;max-width:1100px}
+.top{display:flex;justify-content:space-between;align-items:center;margin-bottom:24px;gap:12px;flex-wrap:wrap}
+.card{background:var(--pn);border:1px solid var(--bd);border-radius:12px;padding:20px;margin-bottom:18px}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:14px;margin-bottom:18px}
+.stat b{display:block;font-size:34px;color:var(--gr)}.stat span{color:var(--mu);font-size:13px}
+table{width:100%;border-collapse:collapse}th{text-align:left;color:var(--mu);font-weight:600;font-size:13px;padding:8px;border-bottom:1px solid var(--bd)}
+td{padding:10px 8px;border-bottom:1px solid #0f2016;vertical-align:top}
+.tw{overflow-x:auto}
+input,select,textarea{width:100%;background:#050c08;border:1px solid var(--bd);color:var(--tx);padding:10px 12px;border-radius:8px;font:inherit}
+input:focus,select:focus,textarea:focus,button:focus-visible{outline:2px solid var(--gr);outline-offset:1px}
+label{display:block;color:var(--mu);font-size:13px;margin:12px 0 4px}
+.btn{background:var(--gr);color:#03140a;border:0;padding:10px 16px;border-radius:8px;font-weight:700;cursor:pointer;font:inherit;font-weight:700}
+.btn.sec{background:transparent;color:var(--gr);border:1px solid var(--gd)}.btn.red{background:transparent;color:var(--rd);border:1px solid #5a2323}
+.btn.sm{padding:5px 10px;font-size:13px}
+.tag{display:inline-block;padding:2px 10px;border-radius:99px;border:1px solid var(--gd);color:var(--gr);font-size:12px}
+.tag.r{border-color:#6a2a2a;color:var(--rd)}.tag.m{border-color:var(--bd);color:var(--mu)}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}.row>*{flex:1;min-width:140px}
+.perms label{display:inline-flex;gap:6px;align-items:center;margin:6px 14px 0 0;color:var(--tx)}.perms input{width:auto}
+.err{color:var(--rd);min-height:20px;margin-top:10px}.ok{color:var(--gr)}
+.login{max-width:400px;margin:9vh auto;padding:0 16px}
+.muted{color:var(--mu)}.empty{padding:26px;text-align:center;color:var(--mu)}
+@media(max-width:760px){.wrap{flex-direction:column}aside{width:100%;height:auto;position:static;flex-direction:row;flex-wrap:wrap}.me{display:none}main{padding:16px}}
+</style></head><body><div id="app"></div>
+<script>
+const app=document.getElementById('app');
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt=t=>new Date(t).toLocaleString('pt-BR');
+const PL={'reports.view':'Ver denúncias','reports.manage':'Gerenciar denúncias','players.view':'Ver jogadores','players.edit':'Editar histórico','staff.manage':'Gerenciar funcionários'};
+let me=null,view='home';
+async function api(u,m='GET',b){const r=await fetch('/api/'+u,{method:m,headers:{'Content-Type':'application/json'},body:b?JSON.stringify(b):undefined});const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.error||'Erro');return d}
+const can=p=>me&&(me.role==='admin'||me.perms.includes(p));
+const val=id=>document.getElementById(id).value;
+const msg=(t,ok)=>{const e=document.getElementById('err');if(e){e.className='err'+(ok?' ok':'');e.textContent=t}};
+const checks=()=>[...document.querySelectorAll('.perms input:checked')].map(i=>i.value);
+
+function loginView(mode='login'){
+ app.innerHTML=`<div class="login"><div class="logo">ENCLAVE<small>SCANNER</small></div><div class="card">
+ ${mode==='login'?`<h2>Entrar no painel</h2><label>Usuário</label><input id="u" autocomplete="username"><label>Senha</label><input id="p" type="password" autocomplete="current-password">
+ <div class="err" id="err"></div><button class="btn" style="width:100%" onclick="doLogin()">Entrar</button>
+ `
+ :`<h2>Enviar denúncia</h2><label>Nick do jogador denunciado</label><input id="n"><label>Seu nick</label><input id="rp"><label>O que aconteceu</label><textarea id="rs" rows="4"></textarea><label>Link de prova (vídeo ou imagem)</label><input id="ev">
+ <div class="err" id="err"></div><button class="btn" style="width:100%" onclick="pubReport()">Enviar denúncia</button>
+ <p class="muted" style="margin-bottom:0"><a href="#" onclick="loginView();return false">Voltar ao login</a></p>`}</div></div>`;
+}
+async function doLogin(){try{me=await api('login','POST',{user:val('u'),pass:val('p')});view='home';shell()}catch(e){msg(e.message)}}
+async function pubReport(){try{await api('report','POST',{nick:val('n'),reporter:val('rp'),reason:val('rs'),evidence:val('ev')});msg('Denúncia enviada. A equipe vai analisar.',1)}catch(e){msg(e.message)}}
+async function logout(){await api('logout','POST');me=null;loginView()}
+
+function shell(){
+ const nav=[['home','Visão geral',1],['reports','Denúncias',can('reports.view')],['scans','Verificações',can('reports.view')],['players','Jogadores',can('players.view')],['staff','Funcionários',can('staff.manage')]].filter(n=>n[2]);
+ app.innerHTML=`<div class="wrap"><aside><div class="logo">ENCLAVE<small>SCANNER</small></div>${nav.map(n=>`<button class="${view===n[0]?'on':''}" onclick="go('${n[0]}')">${n[1]}</button>`).join('')}
+ <button onclick="logout()">Sair</button><div class="me">${esc(me.name)}<br>${me.role==='admin'?'Administrador':'Funcionário'}</div></aside><main id="main"></main></div>`;
+ ({home,reports,scans,players,staff})[view.split(':')[0]]();
+}
+const go=v=>{view=v;shell()};
+const main=h=>document.getElementById('main').innerHTML=h;
+const stTag=s=>`<span class="tag ${s==='aberta'?'r':s==='arquivada'?'m':''}">${esc(s)}</span>`;
+
+async function home(){
+ const s=await api('stats');
+ main(`<div class="top"><h1>Olá, ${esc(me.name)}</h1></div><div class="stats">
+ <div class="card stat"><b>${s.open}</b><span>Denúncias abertas</span></div><div class="card stat"><b>${s.review}</b><span>Em análise</span></div>
+ <div class="card stat"><b>${s.total}</b><span>Denúncias no total</span></div><div class="card stat"><b>${s.players}</b><span>Jogadores com histórico</span></div>
+ <div class="card stat"><b>${s.staff}</b><span>Funcionários</span></div></div>
+ <div class="card"><h3>Link público de denúncias</h3><p class="muted">Jogadores enviam denúncias pela tela de login, sem precisar de conta. Compartilhe o endereço do painel com a comunidade.</p></div>`);
+}
+
+const KL={file:'Nome do arquivo',content:'Dentro do arquivo',hash:'Hash SHA-256',meta:'Metadados',required:'Arquivo obrigatório',process:'Programa aberto'};
+const dd=x=>{const d=new Date(x);return x&&!isNaN(d)?d.toLocaleString('pt-BR'):null};
+const dts=f=>{const a=dd(f.added),m=dd(f.modified);return a||m?`<br><span class="muted">${a?lb(f.type)+a:''}${a&&m?' · ':''}${m?'Modificado em '+m:''}</span>`:''};
+const lb=t=>t.startsWith('programa')?'Aberto em ':t.startsWith('apagado')?'Apagado em ':t.startsWith('executado')?'Última execução em ':t==='log limpo'?'Limpo em ':'Adicionado ao PC em ';
+const det=s=>{const e=s.extra;if(!e)return'';const mods=e.modules||[];return`<details style="margin-top:8px"><summary class="muted" style="cursor:pointer">Detalhes técnicos</summary><div class="muted">Jogo aberto: ${e.gameRunning?'sim':'não'} · Administrador: ${e.admin?'sim':'não (Prefetch, histórico e logs podem ter ficado de fora)'}${e.prefetch>=0?' · Prefetch: '+e.prefetch+' arquivos':''}</div>${mods.length?`<table><tr><th>Módulo do jogo</th><th>Assinatura digital</th><th>Hash</th></tr>${mods.map(v=>`<tr><td>${esc(v.n)}</td><td>${esc(v.s||'—')}</td><td class="muted">${esc(v.h)}</td></tr>`).join('')}</table>`:''}${(e.usb||[]).length?`<div><b>USB já conectados:</b> ${e.usb.map(esc).join(', ')}</div>`:''}${(e.drivers||[]).length?`<div><b>Drivers fora do Windows:</b> ${e.drivers.map(esc).join(', ')}</div>`:''}</details>`};
+async function newReq(){try{const r=await api('requests','POST',{nick:val('rn')});alert('Código: '+r.code+'\nVale por 30 minutos.');scans()}catch(e){msg(e.message)}}
+async function scans(){
+ const l=await api('scans'),sg=await api('sigs'),rq=await api('requests'),m=can('reports.manage');
+ main(`<div class="top"><h1>Verificações</h1></div><div class="card"><h3>Verificador para jogadores</h3><p class="muted">O jogador baixa o arquivo, autoriza e revisa o que será enviado. O resultado aparece aqui.</p><a class="btn" style="text-decoration:none;display:inline-block" href="/verificar.bat">Baixar verificar-enclave.bat</a></div>
+ <div class="card tw"><h3>Solicitar verificação</h3><p class="muted">Gere um código para um jogador. Vale por 30 minutos e o jogador vê quem pediu e precisa aceitar antes de qualquer coleta.</p>${m?`<div class="row"><input id="rn" placeholder="Nick do jogador"><button class="btn" style="flex:0;white-space:nowrap" onclick="newReq()">Gerar código</button></div><div class="err" id="err"></div>`:''}${rq.length?`<table><tr><th>Código</th><th>Jogador</th><th>Pedido por</th><th>Situação</th></tr>${rq.map(r=>`<tr><td><code>${esc(r.code)}</code></td><td>${esc(r.nick)}</td><td>${esc(r.by)}</td><td>${r.used?'<span class="tag">Concluída</span>':r.expires<Date.now()?'<span class="tag m">Expirou</span>':'<span class="tag r">Aguardando o jogador</span>'}</td></tr>`).join('')}</table>`:''}</div>
+ <div class="card tw"><h3>Resultados</h3>${l.length?`<table><tr><th>Jogador</th><th>Resultado</th><th>Itens encontrados</th><th>Data</th>${m?'<th></th>':''}</tr>${l.map(s=>{const hi=s.findings.filter(f=>f.severity==='alto').length;return`<tr><td><a href="#" onclick="openPlayer('${esc(s.nick).replace(/'/g,'')}');return false">${esc(s.nick)}</a><br><span class="muted">${s.filesChecked} arquivos${s.requestedBy?' · pedido por '+esc(s.requestedBy):''}</span></td>
+ <td><span class="tag ${hi?'r':s.findings.length?'':'m'}">${hi?'Suspeito':s.findings.length?'Avisos':'Limpo'}</span></td>
+ <td>${s.findings.length?s.findings.map(f=>`<div><span class="tag ${f.severity==='alto'?'r':'m'}">${f.severity}</span> ${esc(f.type)}: ${esc(f.item)} <span class="muted">(${esc(f.sig)})</span>${dts(f)}</div>`).join(''):'<span class="muted">Nada encontrado</span>'}${det(s)}</td>
+ <td class="muted">${fmt(s.date)}</td>${m?`<td><button class="btn red sm" onclick="delScan('${s.id}')">Excluir</button></td>`:''}</tr>`}).join('')}</table>`:'<div class="empty">Nenhuma verificação ainda. Envie o link do verificador para os jogadores.</div>'}</div>
+ <div class="card tw"><h3>Lista de detecção</h3><p class="muted">Padrões comparados com nomes de arquivos e programas. "Alto" marca o jogador como suspeito; "aviso" só registra.</p>
+ <table><tr><th>Nome</th><th>Tipo</th><th>Padrão</th><th>Nível</th>${m?'<th></th>':''}</tr>${sg.map((g,i)=>`<tr><td>${esc(g.name)}</td><td>${KL[g.kind]||g.kind}</td><td><code>${esc(g.pattern)}</code></td><td>${g.severity}</td>${m?`<td><button class="btn red sm" onclick="delSig(${i})">Remover</button></td>`:''}</tr>`).join('')}</table>
+ ${m?`<div class="row"><div><label>Nome</label><input id="gn"></div><div><label>Tipo</label><select id="gk"><option value="file">Nome do arquivo</option><option value="content">Dentro do arquivo</option><option value="hash">Hash SHA-256</option><option value="meta">Metadados (renomeado)</option><option value="required">Arquivo obrigatório (alerta se sumir)</option><option value="process">Programa aberto</option></select></div><div><label>Padrão (texto, regex ou hash)</label><input id="gp"></div><div><label>Nível</label><select id="gs"><option value="alto">alto</option><option value="aviso">aviso</option></select></div></div><div class="err" id="err"></div><button class="btn" onclick="addSig()">Adicionar à lista</button>`:''}</div>`);
+}
+async function delScan(i){if(confirm('Excluir esta verificação?')){await api('scans/'+i,'DELETE');scans()}}
+async function addSig(){try{await api('sigs','POST',{name:val('gn'),kind:val('gk'),pattern:val('gp'),severity:val('gs')});scans()}catch(e){msg(e.message)}}
+async function delSig(i){if(confirm('Remover da lista?')){await api('sigs/'+i,'DELETE');scans()}}
+
+let rf='';
+async function reports(){
+ const list=await api('reports'),f=list.filter(r=>!rf||r.status===rf),m=can('reports.manage');
+ main(`<div class="top"><h1>Denúncias</h1><div style="width:200px"><select onchange="rf=this.value;reports()"><option value="">Todos os status</option>${['aberta','em análise','resolvida','arquivada'].map(s=>`<option ${rf===s?'selected':''}>${s}</option>`).join('')}</select></div></div>
+ ${m?`<div class="card"><h3>Registrar denúncia</h3><div class="row"><div><label>Nick denunciado</label><input id="n"></div><div><label>Denunciante</label><input id="rp"></div></div>
+ <label>Motivo</label><textarea id="rs" rows="2"></textarea><label>Prova (link)</label><input id="ev"><div class="err" id="err"></div><button class="btn" onclick="addReport()">Registrar denúncia</button></div>`:''}
+ <div class="card tw">${f.length?`<table><tr><th>Jogador</th><th>Denunciante</th><th>Motivo</th><th>Status</th><th>Data</th>${m?'<th></th>':''}</tr>${f.map(r=>`<tr><td><a href="#" onclick="openPlayer('${esc(r.nick).replace(/'/g,'')}');return false">${esc(r.nick)}</a></td><td>${esc(r.reporter)}</td>
+ <td>${esc(r.reason)}${r.evidence?`<br><span class="muted">Prova: ${/^https?:\/\//.test(r.evidence)?`<a target="_blank" rel="noopener" href="${esc(r.evidence)}">abrir</a>`:esc(r.evidence)}</span>`:''}</td>
+ <td>${m?`<select onchange="setSt('${r.id}',this.value)">${['aberta','em análise','resolvida','arquivada'].map(s=>`<option ${r.status===s?'selected':''}>${s}</option>`).join('')}</select>`:stTag(r.status)}${r.by?`<br><span class="muted">por ${esc(r.by)}</span>`:''}</td>
+ <td class="muted">${fmt(r.date)}</td>${m?`<td><button class="btn red sm" onclick="delReport('${r.id}')">Excluir</button></td>`:''}</tr>`).join('')}</table>`:'<div class="empty">Nenhuma denúncia por aqui. Quando um jogador denunciar, ela aparece nesta lista.</div>'}</div>`);
+}
+async function addReport(){try{await api('reports','POST',{nick:val('n'),reporter:val('rp'),reason:val('rs'),evidence:val('ev')});reports()}catch(e){msg(e.message)}}
+async function setSt(i,s){await api('reports/'+i,'PATCH',{status:s});reports()}
+async function delReport(i){if(confirm('Excluir esta denúncia?')){await api('reports/'+i,'DELETE');reports()}}
+const openPlayer=n=>{view='players:'+n;shell()};
+
+async function players(){
+ const nick=view.split(':')[1];if(nick)return playerDetail(nick);
+ const q=window.pq||'',l=await api('players?q='+encodeURIComponent(q));
+ main(`<div class="top"><h1>Jogadores</h1></div><div class="card"><div class="row"><input id="q" placeholder="Buscar ou abrir um nick" value="${esc(q)}" onkeydown="if(event.key==='Enter'){window.pq=this.value;players()}"><button class="btn" style="flex:0" onclick="window.pq=val('q');players()">Buscar</button>
+ <button class="btn sec" style="flex:0;white-space:nowrap" onclick="val('q')&&openPlayer(val('q').trim())">Abrir histórico</button></div></div>
+ <div class="card tw">${l.length?`<table><tr><th>Nick</th><th>Registros</th><th>Denúncias</th></tr>${l.map(p=>`<tr><td><a href="#" onclick="openPlayer('${esc(p.nick).replace(/'/g,'')}');return false">${esc(p.nick)}</a></td><td>${p.entries}</td><td>${p.reports}</td></tr>`).join('')}</table>`:'<div class="empty">Nenhum jogador encontrado. Digite um nick e clique em Abrir histórico para começar um registro.</div>'}</div>`);
+}
+async function playerDetail(nick){
+ const d=await api('players/'+encodeURIComponent(nick)),e=can('players.edit');
+ main(`<div class="top"><h1>${esc(d.nick)}</h1><button class="btn sec" onclick="go('players')">Voltar</button></div>
+ ${e?`<div class="card"><h3>Novo registro</h3><div class="row"><div style="flex:0 0 200px"><label>Tipo</label><select id="t"><option>nota</option><option>advertência</option><option>suspensão</option><option>banimento</option></select></div><div style="flex:3"><label>Detalhes</label><input id="tx"></div></div><div class="err" id="err"></div><button class="btn" onclick="addHist('${esc(d.nick).replace(/'/g,'')}')">Salvar registro</button></div>`:''}
+ <div class="card"><h3>Histórico</h3>${d.history.length?`<table>${d.history.map(h=>`<tr><td><span class="tag ${h.type==='nota'?'m':'r'}">${h.type}</span></td><td>${esc(h.text)}</td><td class="muted">${esc(h.by)}<br>${fmt(h.date)}</td>${e?`<td><button class="btn red sm" onclick="delHist('${h.id}','${esc(d.nick).replace(/'/g,'')}')">Excluir</button></td>`:''}</tr>`).join('')}</table>`:'<div class="empty">Sem registros para este jogador.</div>'}</div>
+ <div class="card"><h3>Denúncias contra este jogador</h3>${d.reports.length?`<table>${d.reports.map(r=>`<tr><td>${stTag(r.status)}</td><td>${esc(r.reason)}</td><td class="muted">${esc(r.reporter)}<br>${fmt(r.date)}</td></tr>`).join('')}</table>`:'<div class="empty">Nenhuma denúncia.</div>'}</div>`);
+}
+async function addHist(n){try{await api('players/'+encodeURIComponent(n)+'/history','POST',{type:val('t'),text:val('tx')});playerDetail(n)}catch(e){msg(e.message)}}
+async function delHist(i,n){if(confirm('Excluir este registro?')){await api('history/'+i,'DELETE');playerDetail(n)}}
+
+async function staff(){
+ const l=await api('staff');
+ main(`<div class="top"><h1>Funcionários</h1></div><div class="card"><h3>Cadastrar funcionário</h3><div class="row"><div><label>Usuário</label><input id="su"></div><div><label>Nome</label><input id="sn"></div><div><label>Senha</label><input id="sp" type="password"></div>
+ <div><label>Cargo</label><select id="sr"><option value="staff">Funcionário</option><option value="admin">Administrador (todas as permissões)</option></select></div></div>
+ <label>Permissões</label><div class="perms">${Object.entries(PL).map(([k,v])=>`<label><input type="checkbox" value="${k}">${v}</label>`).join('')}</div><div class="err" id="err"></div><button class="btn" onclick="addStaff()">Cadastrar funcionário</button></div>
+ <div class="card tw"><table><tr><th>Usuário</th><th>Cargo</th><th>Permissões</th><th></th></tr>${l.map(u=>`<tr><td>${esc(u.name)}<br><span class="muted">${esc(u.user)}</span></td><td>${u.role==='admin'?'Administrador':'Funcionário'}</td>
+ <td>${u.role==='admin'?'<span class="muted">Todas</span>':`<div class="perms" data-id="${u.id}">${Object.entries(PL).map(([k,v])=>`<label><input type="checkbox" value="${k}" ${u.perms.includes(k)?'checked':''} onchange="savePerms('${u.id}',this)">${v}</label>`).join('')}</div>`}</td>
+ <td style="white-space:nowrap"><button class="btn sec sm" onclick="resetPass('${u.id}')">Nova senha</button> ${u.id!==me.id?`<button class="btn red sm" onclick="delStaff('${u.id}')">Excluir</button>`:''}</td></tr>`).join('')}</table></div>`);
+}
+async function addStaff(){try{await api('staff','POST',{user:val('su'),name:val('sn'),pass:val('sp'),role:val('sr'),perms:checks()});staff()}catch(e){msg(e.message)}}
+async function savePerms(i,el){const p=[...el.closest('.perms').querySelectorAll('input:checked')].map(x=>x.value);await api('staff/'+i,'PATCH',{perms:p})}
+async function resetPass(i){const p=prompt('Nova senha (mínimo 6 caracteres):');if(p){try{await api('staff/'+i,'PATCH',{pass:p});alert('Senha alterada.')}catch(e){alert(e.message)}}}
+async function delStaff(i){if(confirm('Excluir este funcionário?')){try{await api('staff/'+i,'DELETE');staff()}catch(e){alert(e.message)}}}
+
+api('me').then(u=>{me=u;shell()}).catch(()=>loginView());
+</script></body></html>
