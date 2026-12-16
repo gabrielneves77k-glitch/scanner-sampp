@@ -1,0 +1,1 @@
+{"name":"enclave-scanner","version":"1.0.0","description":"Painel Enclave Scanner para SAMP","main":"server.js","scripts":{"start":"node server.js"}}
